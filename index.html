@@ -185,7 +185,7 @@
   }
   .pct-text { font-size: max(11px, 4.3cqw); font-weight: 600; color: var(--text-dim); }
   .elapsed-text { font-family: var(--nums); font-variant-numeric: tabular-nums; font-size: 14.5cqw; font-weight: 300; letter-spacing: -0.01em; line-height: 1.1; }
-  .goal-text { font-size: max(11px, 4.3cqw); color: var(--text-dim); text-align: center; padding: 0 12px; }
+  .goal-text { font-size: max(11px, 4.3cqw); color: var(--text-dim); text-align: center; padding: 0 12px; white-space: pre-line; line-height: 1.5; }
   .badge {
     position: absolute; width: 22px; height: 22px; border-radius: 50%;
     display: grid; place-items: center; transform: translate(-50%, -50%);
@@ -205,6 +205,17 @@
   .phase-mini-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
   .phase-mini-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
 
+  .run-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--text-dim); }
+  .run-summary[hidden], .setup-panel[hidden], .phase-next[hidden] { display: none; }
+  .run-summary b { color: var(--text); font-weight: 600; }
+  .link-btn { background: transparent; color: var(--accent); font-size: 14px; height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); }
+  .link-btn:hover { background: var(--accent-soft); }
+  .setup-panel { margin-top: 0; }
+  .run-summary + .setup-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .phase-next { margin-top: 8px; font-size: 13px; color: var(--text); font-weight: 600; }
+  .home-main-card.collapsed .ring-wrap { width: min(100%, clamp(190px, calc(100svh - 430px), 330px)); }
+  .badge.goal::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--accent); border-radius: 50%; }
+
   /* ================= INPUT ================= */
   .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-hr); animation: pulse-beat 1.2s ease-in-out infinite; }
   @keyframes pulse-beat { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.5); opacity: 0.5; } }
@@ -215,7 +226,7 @@
   .bio-add-btn { grid-column: 1 / -1; height: 48px; background: var(--accent); color: var(--accent-ink); border-radius: var(--r-ctl); }
   .bio-add-btn:hover { opacity: 0.92; }
 
-  .settings-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13px; color: var(--text-dim); padding-top: 12px; border-top: 1px solid var(--line); }
+  .settings-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13px; color: var(--text-dim); }
   .settings-row label { display: flex; align-items: center; gap: 8px; }
   .settings-row select { width: auto; height: 34px; font-size: 13px; padding-left: 10px; }
   .settings-row button { height: 34px; padding: 0 12px; font-size: 13px; background: transparent; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-dim); }
@@ -224,7 +235,10 @@
   .bio-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
   .bio-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-2); border-radius: var(--r-ctl); padding: 10px 12px; }
   .bio-item .bio-time { color: var(--text-faint); font-size: 12px; margin-bottom: 2px; }
-  .bio-item .bio-vals { display: flex; gap: 12px; font-weight: 600; font-size: 14px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .bio-item .bio-vals { display: flex; gap: 6px 14px; font-size: 15px; font-weight: 600; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .bio-item .metric small { font-size: 12px; font-weight: 500; color: var(--text-faint); margin-right: 4px; }
+  .bio-item .metric i { font-style: normal; font-size: 12px; font-weight: 500; color: var(--text-dim); margin-left: 2px; }
+  .bio-item .bio-sym { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
   .bio-item .bio-remove { background: transparent; color: var(--text-faint); font-size: 16px; width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
   .bio-item .bio-remove:hover { color: var(--danger); background: var(--danger-soft); }
   .bio-warn { color: var(--danger); font-size: 12px; font-weight: 600; margin-top: 2px; }
@@ -275,6 +289,7 @@
   svg.sparkline .pt.sel { r: 5; stroke: var(--surface); stroke-width: 2; }
   svg.sparkline .hit { cursor: pointer; }
   .chart-tip { font-size: 13px; color: var(--text); margin-top: 6px; font-variant-numeric: tabular-nums; min-height: 20px; }
+  .chart-tip.hint { color: var(--text-faint); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); font-size: 13px; }
   .chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
@@ -342,6 +357,11 @@
     <div class="nosave-banner" id="nosaveBanner" hidden>尚未同意隱私說明，資料不會儲存，重新整理後會消失。</div>
 
     <div class="card home-main-card">
+      <div class="run-summary" id="runSummary" hidden>
+        <div class="run-summary-text">斷食中・目標 <b id="runGoal">—</b></div>
+        <button class="link-btn" id="editSetupBtn" aria-expanded="false">調整</button>
+      </div>
+      <div class="setup-panel" id="setupPanel">
       <div class="setup-row">
         <div class="field">
           <label for="startInput">開始時間</label>
@@ -379,6 +399,7 @@
         <button class="preset-btn" data-hours="24">24h</button>
         <button class="preset-btn custom-goal" id="customGoalBtn">自訂</button>
       </div>
+      </div>
 
       <div class="ring-section">
         <div class="ring-wrap" id="ringWrap" role="progressbar" aria-label="斷食進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -407,6 +428,7 @@
       <div class="phase-mini-body">
         <div class="phase-mini-title" id="phaseTitle">尚未開始</div>
         <div class="phase-mini-desc" id="phaseDesc">設定開始時間與目標，按「開始斷食」後會顯示目前的身體階段。</div>
+        <div class="phase-next" id="phaseNext" hidden></div>
       </div>
     </div>
   </div>
@@ -443,16 +465,19 @@
         </div>
         <button class="bio-add-btn" id="bioAddBtn">新增記錄</button>
       </div>
+    </section>
+    <section class="card">
+      <h2 class="section-title">歷史紀錄</h2>
+      <div class="bio-list" id="bioList"></div>
+    </section>
+    <section class="card">
+      <h2 class="section-title">設定與資料</h2>
       <div class="settings-row">
         <label>血糖單位 <select id="glucoseUnitSel"><option value="mgdl">mg/dL</option><option value="mmol">mmol/L</option></select></label>
         <label>體重單位 <select id="weightUnitSel"><option value="kg">kg</option><option value="lb">lb</option></select></label>
         <label>喝水提醒 <select id="hydrateSel"><option value="0">關閉</option><option value="60">每 1 小時</option><option value="120">每 2 小時</option><option value="180">每 3 小時</option></select></label>
         <button id="installBtn" hidden>安裝成 App</button>
       </div>
-    </section>
-    <section class="card">
-      <h2 class="section-title">歷史紀錄</h2>
-      <div class="bio-list" id="bioList"></div>
       <div class="data-actions">
         <button class="btn-secondary" id="exportDataBtn">匯出 JSON</button>
         <button class="btn-secondary" id="importDataBtn">匯入</button>
@@ -800,6 +825,9 @@ function fmtHD(h) {
   const d = Math.floor(t / 24), r = t % 24;
   return d + ' 天' + (r ? ' ' + r + ' 小時' : '');
 }
+function fmtRemain(h) {
+  return h >= 24 ? fmtHD(h) : Math.floor(h) + ' 小時 ' + Math.floor((h % 1) * 60) + ' 分';
+}
 function fmtGoal(h) { return h >= 24 ? h + ' 小時（' + fmtHD(h) + '）' : h + ' 小時'; }
 function setGoalSelect(h) {
   goalSelect.value = String(h);
@@ -841,7 +869,9 @@ function renderBadges(elapsedHours, goalHours) {
   lastBadgeKey = key;
   ringWrap.querySelectorAll('.badge').forEach(b => b.remove());
   const maxScale = Math.max(goalHours, ...MILESTONES.filter(m => m <= goalHours * 1.4));
-  const relevant = MILESTONES.filter(m => m <= maxScale);
+  // 一圈的終點和起點重疊，只在它就是目標時才畫；目標若不是里程碑也補上
+  const relevant = MILESTONES.filter(m => m < maxScale);
+  if (!relevant.includes(goalHours)) relevant.push(goalHours);
   const wrapSize = ringWrap.clientWidth || 248;
   const center = wrapSize / 2;
   const radius = center - 12;
@@ -855,7 +885,8 @@ function renderBadges(elapsedHours, goalHours) {
     if (elapsedHours >= m) cls = 'done';
     const currentPhase = getPhase(elapsedHours);
     if (currentPhase.hours === m) cls = 'current';
-    badge.className = 'badge ' + cls;
+    badge.className = 'badge ' + cls + (m === goalHours ? ' goal' : '');
+    if (m === goalHours) badge.title = '目標';
     badge.style.left = x + 'px';
     badge.style.top = y + 'px';
     badge.textContent = m;
@@ -863,13 +894,54 @@ function renderBadges(elapsedHours, goalHours) {
   });
 }
 
+/* ---------------- 斷食中收合設定 ---------------- */
+const setupPanel = document.getElementById('setupPanel');
+const runSummary = document.getElementById('runSummary');
+const runGoal = document.getElementById('runGoal');
+const editSetupBtn = document.getElementById('editSetupBtn');
+const phaseNext = document.getElementById('phaseNext');
+let setupOpen = false;
+function syncSetupPanel() {
+  const running = !!(state.running && state.startTime);
+  runSummary.hidden = !running;
+  setupPanel.hidden = running && !setupOpen;
+  setupPanel.parentElement.classList.toggle('collapsed', setupPanel.hidden);
+  editSetupBtn.textContent = setupOpen ? '完成' : '調整';
+  editSetupBtn.setAttribute('aria-expanded', String(setupOpen));
+}
+editSetupBtn.addEventListener('click', () => {
+  setupOpen = !setupOpen;
+  if (setupOpen && state.startTime) startInput.value = toLocalDatetimeInputValue(state.startTime);
+  lastBadgeKey = '';
+  updateDisplay();
+});
+// 斷食中修改開始時間（例如忘了按開始）
+startInput.addEventListener('change', () => {
+  if (!state.running || !startInput.value) return;
+  const ms = new Date(startInput.value).getTime();
+  if (!isFinite(ms) || ms > Date.now() + 60000) { alert('開始時間不能是未來的時間'); startInput.value = toLocalDatetimeInputValue(state.startTime); return; }
+  if (Date.now() - ms > 30 * 24 * 3600000) { alert('開始時間距今超過 30 天，請重新確認'); startInput.value = toLocalDatetimeInputValue(state.startTime); return; }
+  state.startTime = ms;
+  const h = (Date.now() - ms) / 3600000;
+  state.notified = {};
+  MILESTONES.forEach(m => { if (h >= m) state.notified[m] = true; });
+  state.goalNotified = h >= (state.goalHours || 24);
+  startInputManuallyEdited = false;
+  lastBadgeKey = '';
+  saveState();
+  updateDisplay();
+  showToast('已更新開始時間');
+});
+
 /* ---------------- 主計時顯示 ---------------- */
 function updateDisplay() {
   const goalHours = Number(goalSelect.value) || 24;
   state.goalHours = goalHours;
 
+  syncSetupPanel();
   if (!state.running || !state.startTime) {
-    pctText.textContent = '已過 0%';
+    pctText.textContent = '尚未開始';
+    phaseNext.hidden = true;
     document.body.style.setProperty('--phase', 'var(--accent)');
     endBtn.disabled = true;
     startBtn.textContent = '開始斷食';
@@ -896,9 +968,8 @@ function updateDisplay() {
   document.body.style.setProperty('--phase', phaseColor(elapsedHours));
   elapsedText.textContent = fmtHMS(elapsedSec);
   const remainH = goalHours - elapsedHours;
-  goalText.textContent = remainH > 0
-    ? '目標 ' + fmtGoal(goalHours) + '，還剩 ' + (remainH >= 24 ? fmtHD(remainH) : Math.floor(remainH) + ' 小時 ' + Math.floor((remainH % 1) * 60) + ' 分')
-    : '目標 ' + fmtGoal(goalHours) + '，已達成';
+  goalText.textContent = '目標 ' + fmtGoal(goalHours) + '\n' + (remainH > 0 ? '還剩 ' + fmtRemain(remainH) : '已達成目標 🎉');
+  runGoal.textContent = fmtGoal(goalHours);
   const scaleMax = Math.max(goalHours, ...MILESTONES.filter(m => m <= goalHours * 1.4));
   ringBg.style.setProperty('--pct', Math.min(100, (elapsedHours / scaleMax) * 100));
   ringWrap.setAttribute('aria-valuenow', pct.toFixed(0));
@@ -907,8 +978,11 @@ function updateDisplay() {
   endLabel.textContent = fmtDateShort(state.startTime + goalHours * 3600 * 1000);
 
   const phase = getPhase(elapsedHours);
-  phaseTitle.textContent = `${phase.title}（已 ${fmtHD(elapsedHours)}）`;
+  phaseTitle.textContent = `${phase.title}（已 ${elapsedHours < 1 ? Math.floor(elapsedHours * 60) + ' 分' : fmtHD(elapsedHours)}）`;
   phaseDesc.textContent = phase.desc;
+  const next = PHASES.find(p => p.hours > elapsedHours);
+  phaseNext.hidden = !next;
+  if (next) phaseNext.textContent = `下一階段：${next.title}，還有 ${fmtRemain(next.hours - elapsedHours)}`;
 
   renderBadges(elapsedHours, goalHours);
   checkMilestoneNotify(elapsedHours);
@@ -1015,6 +1089,7 @@ startBtn.addEventListener('click', () => {
   state.notified = {};
   state.goalNotified = false;
   state.lastHydrate = null;
+  setupOpen = false;
   lastBadgeKey = '';
   startInputManuallyEdited = false;
   requestWakeLock();
@@ -1047,6 +1122,7 @@ endBtn.addEventListener('click', () => {
     state.startTime = null;
     state.notified = {};
     state.goalNotified = false;
+    setupOpen = false;
     lastBadgeKey = '';
     releaseWakeLock();
     saveState();
@@ -1101,14 +1177,23 @@ function renderBioList() {
 
     const valsDiv = document.createElement('div');
     valsDiv.className = 'bio-vals';
-    const parts = [];
-    if (rec.weight) parts.push('⚖ ' + dispVal('weight', rec.weight) + unitLabel('weight'));
-    if (rec.hr) parts.push('♥ ' + rec.hr + 'bpm');
-    if (rec.glucose) parts.push('◆ ' + dispVal('glucose', rec.glucose) + unitLabel('glucose'));
-    if (rec.sys && rec.dia) parts.push('▲ ' + rec.sys + '/' + rec.dia);
-    if (rec.symptoms && rec.symptoms.length) parts.push('症狀：' + rec.symptoms.map(k => SYMPTOM_LABEL[k]).join('、'));
-    valsDiv.textContent = parts.join('   ') || '（無數值）';
-    left.appendChild(valsDiv);
+    const addMetric = (label, value, unit) => {
+      const m = document.createElement('span'); m.className = 'metric';
+      const l = document.createElement('small'); l.textContent = label;
+      const u = document.createElement('i'); u.textContent = unit;
+      m.appendChild(l); m.appendChild(document.createTextNode(value)); m.appendChild(u);
+      valsDiv.appendChild(m);
+    };
+    if (rec.weight) addMetric('體重', dispVal('weight', rec.weight), unitLabel('weight'));
+    if (rec.hr) addMetric('心跳', rec.hr, 'bpm');
+    if (rec.glucose) addMetric('血糖', dispVal('glucose', rec.glucose), unitLabel('glucose'));
+    if (rec.sys && rec.dia) addMetric('血壓', rec.sys + '/' + rec.dia, '');
+    if (valsDiv.childNodes.length) left.appendChild(valsDiv);
+    if (rec.symptoms && rec.symptoms.length) {
+      const sym = document.createElement('div'); sym.className = 'bio-sym';
+      sym.textContent = '症狀：' + rec.symptoms.map(k => SYMPTOM_LABEL[k]).join('、');
+      left.appendChild(sym);
+    }
     const warns = dangerWarnings(rec);
     if (warns.length) { const wd = document.createElement('div'); wd.className = 'bio-warn'; wd.textContent = '⚠️ ' + warns.join('；'); left.appendChild(wd); }
 
@@ -1173,6 +1258,7 @@ bioAddBtn.addEventListener('click', () => {
   diaInput.value = '';
   selectedSymptoms.clear();
   renderSymptomChips();
+  showToast('已新增記錄');
 });
 
 /* ---------- 黑暗模式與快速預設 ---------- */
@@ -1312,7 +1398,9 @@ function attachChart(card, times, seriesList, fmtY, tipText) {
     const t = e.target.closest('[data-i]');
     if (t) show(Number(t.dataset.i));
   });
-  show(times.length - 1);
+  tip.textContent = '點選資料點查看當時數值';
+  tip.classList.add('hint');
+  svg.addEventListener('click', () => tip.classList.remove('hint'), { capture: true });
 }
 
 function buildChartCard(label, unit, records, valueKey, color, latestFormatter) {
@@ -1348,7 +1436,7 @@ function buildChartCard(label, unit, records, valueKey, color, latestFormatter) 
   }
 
   attachChart(card, filtered.map(r => r.time), [{ values: filtered.map(r => r[valueKey]), color }],
-    (v) => +dispVal(valueKey, v).toFixed(1), (i) => dispVal(valueKey, filtered[i][valueKey]) + ' ' + unit);
+    (v) => +dispVal(valueKey, v).toFixed(valueKey === 'weight' || (valueKey === 'glucose' && settings.glucoseUnit === 'mmol') ? 1 : 0), (i) => dispVal(valueKey, filtered[i][valueKey]) + ' ' + unit);
   const vals = filtered.map(r => dispVal(valueKey, r[valueKey]));
   const foot = document.createElement('div');
   foot.className = 'chart-foot';
@@ -1423,12 +1511,15 @@ function buildStatsCard(label, unit, records, valueKey, icon) {
   }
   
   const values = filtered.map(r => dispVal(valueKey, r[valueKey]));
-  const avg = (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1);
-  const max = Math.max(...values).toFixed(1);
-  const min = Math.min(...values).toFixed(1);
-  const latest = values[values.length - 1].toFixed(1);
-  const prev = values.length > 1 ? values[values.length - 2].toFixed(1) : latest;
-  const change = (latest - prev).toFixed(1);
+  // 體重與 mmol/L 顯示一位小數，心跳與 mg/dL 顯示整數
+  const dp = (valueKey === 'weight' || (valueKey === 'glucose' && settings.glucoseUnit === 'mmol')) ? 1 : 0;
+  const f = (v) => (+v).toFixed(dp);
+  const avg = f(values.reduce((a, b) => a + b, 0) / values.length);
+  const max = f(Math.max(...values));
+  const min = f(Math.min(...values));
+  const latest = f(values[values.length - 1]);
+  const prev = values.length > 1 ? f(values[values.length - 2]) : latest;
+  const change = f(latest - prev);
   const changeClass = change > 0 ? 'positive' : change < 0 ? 'negative' : '';
   const changeSymbol = change > 0 ? '↑' : change < 0 ? '↓' : '→';
   
@@ -1440,9 +1531,9 @@ function buildStatsCard(label, unit, records, valueKey, icon) {
   const statsEl = document.createElement('div');
   statsEl.className = 'stats-change';
   statsEl.innerHTML = `
-    <div>平均: ${avg}</div>
-    <div class="${changeClass}">最近: ${changeSymbol} ${Math.abs(change)}</div>
-    <div style="font-size:10px; color:var(--text-faint);">高:${max} 低:${min}</div>
+    <div>平均 ${avg}</div>
+    <div class="${changeClass}">較上次 ${changeSymbol} ${f(Math.abs(change))}</div>
+    <div>最高 ${max}・最低 ${min}</div>
   `;
   card.appendChild(statsEl);
   
@@ -1457,7 +1548,7 @@ function renderStatsSummary() {
   if (bioRecords.length === 0) return;
   
   statsSummary.appendChild(buildStatsCard('體重', unitLabel('weight'), bioRecords, 'weight', '⚖'));
-  statsSummary.appendChild(buildStatsCard('心率', 'bpm', bioRecords, 'hr', '♥'));
+  statsSummary.appendChild(buildStatsCard('心跳', 'bpm', bioRecords, 'hr', '♥'));
   statsSummary.appendChild(buildStatsCard('血糖', unitLabel('glucose'), bioRecords, 'glucose', '◆'));
   
   const bpFiltered = bioRecords.filter(r => r.sys != null && r.dia != null).sort((a, b) => a.time - b.time);
@@ -1482,7 +1573,7 @@ function renderStatsSummary() {
     
     const statsEl = document.createElement('div');
     statsEl.className = 'stats-change';
-    statsEl.innerHTML = `<div>平均: ${sysAvg}/${diaAvg}</div><div style="font-size:10px;">共 ${bpFiltered.length} 筆</div>`;
+    statsEl.innerHTML = `<div>平均 ${sysAvg}/${diaAvg}</div><div>共 ${bpFiltered.length} 筆</div>`;
     bpCard.appendChild(statsEl);
     
     statsSummary.appendChild(bpCard);
@@ -1626,14 +1717,13 @@ function showConsentModal() {
   overlay.className = 'consent-overlay';
   overlay.innerHTML = `
     <div class="consent-modal">
-      <h3>隱私與資料處理說明</h3>
-      <p>本應用在您的瀏覽器本機儲存斷食紀錄與生理數據，用於顯示統計與歷史。資料不會自動上傳到任何伺服器，除非您手動匯出並上傳。</p>
-      <p>注意：應用僅提供參考資訊，並非醫療診斷或治療建議。若需醫療意見請諮詢專業醫療人員。</p>
-      <p>處理敏感生理資料前，請閱讀並同意以下內容：您同意此應用以本機方式儲存與處理資料，並可隨時匯出或刪除本機資料。</p>
-      <div style="margin-top:8px; font-size:12px; color:var(--text-faint);">使用本應用即表示您已閱讀並同意上述內容。</div>
+      <h3>資料只存在這台裝置</h3>
+      <p>斷食紀錄、體重、血糖、血壓等資料只會存在這個瀏覽器裡，不會上傳到任何伺服器。你可以隨時匯出備份，或在右上角刪除全部資料。</p>
+      <p>本 App 提供的階段說明只是一般參考，不是醫療建議。長時間斷食前請先諮詢醫師。</p>
+      <p>同意後才會儲存資料；不同意也能使用計時，但重新整理後資料會消失。</p>
       <div class="consent-actions">
-        <button class="consent-decline" id="consentDecline">不同意</button>
-        <button class="consent-accept" id="consentAccept">同意並繼續</button>
+        <button class="consent-decline" id="consentDecline">先不要</button>
+        <button class="consent-accept" id="consentAccept">同意並儲存
       </div>
     </div>`;
   document.body.appendChild(overlay);

@@ -140,7 +140,7 @@
   /* controls */
   .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
   .field label { font-size: 13px; font-weight: 600; color: var(--text-dim); }
-  input[type="number"], input[type="datetime-local"], select {
+  input[type="number"], input[type="datetime-local"], input[type="text"], select {
     width: 100%; min-width: 0; height: 44px; padding: 0 12px;
     background: var(--surface-2); color: var(--text);
     border: 1px solid var(--line); border-radius: var(--r-ctl);
@@ -215,6 +215,18 @@
   .phase-next { margin-top: 8px; font-size: 13px; color: var(--text); font-weight: 600; }
   .home-main-card.collapsed .ring-wrap { width: min(100%, clamp(190px, calc(100svh - 430px), 330px)); }
   .badge.goal::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--accent); border-radius: 50%; }
+
+  .time-field { display: flex; gap: 8px; align-items: center; }
+  .time-field input { flex: 1; }
+  .time-field .link-btn { flex-shrink: 0; height: 44px; }
+  .bio-form .time-row { grid-column: 1 / -1; }
+  .dlg-fields { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .dlg-note { font-size: 14px; color: var(--text); font-weight: 600; min-height: 20px; }
+  .dlg-note.err { color: var(--danger); }
+  .bio-time-btn { background: transparent; color: var(--text-faint); font-size: 12px; font-weight: 500; padding: 0; height: auto; border-bottom: 1px dashed var(--line); border-radius: 0; margin-bottom: 4px; }
+  .bio-time-btn:hover { color: var(--accent); }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .section-head .section-title { margin: 0; }
 
   /* ================= INPUT ================= */
   .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-hr); animation: pulse-beat 1.2s ease-in-out infinite; }
@@ -462,6 +474,13 @@
           <label>症狀（可複選）</label>
           <div class="chips" id="symptomChips"></div>
         </div>
+        <div class="field time-row">
+          <label for="bioTimeInput">記錄時間（預設現在，可往前選）</label>
+          <div class="time-field">
+            <input type="datetime-local" id="bioTimeInput" />
+            <button type="button" class="link-btn" id="bioTimeNowBtn">現在</button>
+          </div>
+        </div>
         <button class="bio-add-btn" id="bioAddBtn">新增記錄</button>
       </div>
     </section>
@@ -512,7 +531,10 @@
     </section>
     <div class="stats-summary" id="statsSummary"></div>
     <section class="card history-card">
-      <h2 class="section-title">斷食歷史</h2>
+      <div class="section-head">
+        <h2 class="section-title">斷食歷史</h2>
+        <button class="link-btn" id="addFastBtn">補登斷食</button>
+      </div>
       <div class="history-list" id="historyList"></div>
     </section>
     <div class="range-row" id="rangeRow" role="group" aria-label="圖表範圍">
@@ -806,6 +828,7 @@ function applyUnits() {
   document.getElementById('hydrateSel').value = String(settings.hydrateMin);
 }
 function showToast(text) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = text;
   document.body.appendChild(t);
@@ -1058,6 +1081,12 @@ function tick() {
     lastStartFieldRefreshSec = nowSec;
     startInput.value = toLocalDatetimeInputValue(Date.now());
   }
+  if (!bioTimeEdited && document.activeElement !== bioTimeInput) {
+    const v = toLocalDatetimeInputValue(Date.now());
+    if (bioTimeInput.value !== v) bioTimeInput.value = v;
+  }
+  const maxV = toLocalDatetimeInputValue(Date.now() + 60000);
+  if (startInput.max !== maxV) { startInput.max = maxV; bioTimeInput.max = maxV; }
 }
 setInterval(() => { try { tick(); } catch (e) {} }, 1000);
 
@@ -1070,6 +1099,106 @@ async function requestWakeLock() {
   } } catch (e) { wakeLock = null; }
 }
 function releaseWakeLock() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+
+/* ---------------- 通用對話框（時間可選現在或往前） ---------------- */
+const MAX_PAST_MS = 365 * 24 * 3600000;
+function parseLocalInput(v) { const ms = v ? new Date(v).getTime() : NaN; return isFinite(ms) ? ms : NaN; }
+// 檢查時間：不可為未來、不可早於一年前
+function checkPastTime(ms, label) {
+  if (!isFinite(ms)) return '請選擇' + label;
+  if (ms > Date.now() + 60000) return label + '不能是未來的時間';
+  if (Date.now() - ms > MAX_PAST_MS) return label + '不能早於一年前';
+  return '';
+}
+function openDialog({ title, fields, okText, onChange, onOk }) {
+  const old = document.getElementById('appDialog'); if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.className = 'consent-overlay'; ov.id = 'appDialog';
+  const modal = document.createElement('div');
+  modal.className = 'consent-modal'; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true');
+  const h = document.createElement('h3'); h.textContent = title; modal.appendChild(h);
+  const box = document.createElement('div'); box.className = 'dlg-fields';
+  const inputs = {};
+  fields.forEach(f => {
+    const wrap = document.createElement('div'); wrap.className = 'field';
+    const lab = document.createElement('label'); lab.textContent = f.label; lab.htmlFor = 'dlg_' + f.key;
+    const inp = document.createElement('input'); inp.id = 'dlg_' + f.key;
+    if (f.type === 'datetime') {
+      inp.type = 'datetime-local';
+      inp.max = toLocalDatetimeInputValue(Date.now());
+      inp.value = f.value ? toLocalDatetimeInputValue(f.value) : '';
+      const row = document.createElement('div'); row.className = 'time-field';
+      const now = document.createElement('button'); now.type = 'button'; now.className = 'link-btn'; now.textContent = '現在';
+      now.addEventListener('click', () => { inp.value = toLocalDatetimeInputValue(Date.now()); refresh(); });
+      row.appendChild(inp); row.appendChild(now);
+      wrap.appendChild(lab); wrap.appendChild(row);
+    } else {
+      inp.type = f.type === 'number' ? 'number' : 'text';
+      if (f.type === 'number') { inp.min = f.min; inp.max = f.max; inp.step = 1; inp.inputMode = 'numeric'; }
+      else inp.maxLength = 500;
+      inp.value = f.value == null ? '' : f.value;
+      if (f.placeholder) inp.placeholder = f.placeholder;
+      wrap.appendChild(lab); wrap.appendChild(inp);
+    }
+    inp.addEventListener('input', () => refresh());
+    inputs[f.key] = inp;
+    box.appendChild(wrap);
+  });
+  const note = document.createElement('div'); note.className = 'dlg-note'; box.appendChild(note);
+  modal.appendChild(box);
+  const acts = document.createElement('div'); acts.className = 'consent-actions';
+  const cancel = document.createElement('button'); cancel.className = 'consent-decline'; cancel.textContent = '取消';
+  const ok = document.createElement('button'); ok.className = 'consent-accept'; ok.textContent = okText || '儲存';
+  acts.appendChild(cancel); acts.appendChild(ok); modal.appendChild(acts);
+  ov.appendChild(modal); document.body.appendChild(ov);
+  const values = () => {
+    const v = {};
+    fields.forEach(f => {
+      const raw = inputs[f.key].value;
+      v[f.key] = f.type === 'datetime' ? parseLocalInput(raw) : f.type === 'number' ? Number(raw) : raw.trim();
+    });
+    return v;
+  };
+  function refresh() {
+    note.classList.remove('err');
+    note.textContent = onChange ? (onChange(values()) || '') : '';
+  }
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  cancel.addEventListener('click', close);
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  ok.addEventListener('click', () => {
+    const err = onOk(values());
+    if (err) { note.textContent = err; note.classList.add('err'); return; }
+    close();
+  });
+  refresh();
+}
+// 斷食時段的檢查與預覽
+function validateFast(v, needGoal) {
+  return checkPastTime(v.start, '開始時間') || checkPastTime(v.end, '結束時間')
+    || (v.end <= v.start ? '結束時間必須晚於開始時間' : '')
+    || (v.end - v.start > 60 * 24 * 3600000 ? '單次斷食不能超過 60 天' : '')
+    || (needGoal && !(v.goal >= 1 && v.goal <= 720) ? '目標時數請輸入 1–720' : '');
+}
+function fastPreview(v) {
+  if (!isFinite(v.start) || !isFinite(v.end) || v.end <= v.start) return '';
+  return '共 ' + fmtRemain((v.end - v.start) / 3600000);
+}
+function overlapsHistory(start, end, exceptId) {
+  return fastingHistory.some(f => f.id !== exceptId && start < f.endTime && end > f.startTime);
+}
+function makeFastEntry(id, start, end, goal, note) {
+  const durationMs = end - start;
+  return { id, startTime: start, endTime: end, durationMs, durationHours: durationMs / 3600000, goalHours: goal, note: (note || '').slice(0, 500) };
+}
+function refeedTip(durationHours) {
+  if (durationHours < 24) return;
+  alert(durationHours >= 48
+    ? '🍽️ 復食提醒（斷食 ≥ 48 小時）\n\n• 先喝水、清湯或少量電解質飲品\n• 第一餐份量小、易消化（如粥、蒸蛋、煮熟蔬菜），慢慢吃\n• 避免大量精緻碳水、油炸與酒精\n• 少量多餐，1–3 天內逐步恢復正常飲食\n• 長時間斷食後有「再餵食症候群」風險（低磷、低鉀、低鎂），建議由醫療人員指導\n• 若出現心悸、水腫、呼吸困難、極度虛弱，請立即就醫'
+    : '🍽️ 復食提醒\n\n先喝水，第一餐吃少量、好消化的食物，避免一次吃太多或太油膩。');
+}
 
 /* ---------------- 開始 / 結束 ---------------- */
 let startInputManuallyEdited = false;
@@ -1098,40 +1227,36 @@ startBtn.addEventListener('click', () => {
 
 endBtn.addEventListener('click', () => {
   if (!state.running) return;
-  if (confirm('確定要結束這次斷食嗎？')) {
-    const endTime = Date.now();
-    const durationMs = endTime - state.startTime;
-    const durationHours = durationMs / 3600000;
-    
-    const noteText = prompt('添加本次斷食的筆記（選填）:', '');
-    if (!consented) alert('尚未同意隱私說明，這筆紀錄不會被儲存。');
-    
-    fastingHistory.unshift({
-      id: 'fast_' + endTime,
-      startTime: state.startTime,
-      endTime,
-      durationMs,
-      durationHours,
-      goalHours: Number(state.goalHours || goalSelect.value || 24),
-      note: noteText || ''
-    });
-    saveFastingHistory();
-    renderFastingHistory();
-    state.running = false;
-    state.startTime = null;
-    state.notified = {};
-    state.goalNotified = false;
-    setupOpen = false;
-    lastBadgeKey = '';
-    releaseWakeLock();
-    saveState();
-    updateDisplay();
-    if (durationHours >= 24) {
-      alert(durationHours >= 48
-        ? '🍽️ 復食提醒（斷食 ≥ 48 小時）\n\n• 先喝水、清湯或少量電解質飲品\n• 第一餐份量小、易消化（如粥、蒸蛋、煮熟蔬菜），慢慢吃\n• 避免大量精緻碳水、油炸與酒精\n• 少量多餐，1–3 天內逐步恢復正常飲食\n• 長時間斷食後有「再餵食症候群」風險（低磷、低鉀、低鎂），建議由醫療人員指導\n• 若出現心悸、水腫、呼吸困難、極度虛弱，請立即就醫'
-        : '🍽️ 復食提醒\n\n先喝水，第一餐吃少量、好消化的食物，避免一次吃太多或太油膩。');
-    }
-  }
+  openDialog({
+    title: '結束斷食',
+    okText: '結束斷食',
+    fields: [
+      { key: 'start', label: '開始時間', type: 'datetime', value: state.startTime },
+      { key: 'end', label: '結束時間（忘了按可以往前選）', type: 'datetime', value: Date.now() },
+      { key: 'note', label: '筆記（選填）', type: 'text', placeholder: '例如：精神不錯、有點頭暈' },
+    ],
+    onChange: fastPreview,
+    onOk: (v) => {
+      const err = validateFast(v, false);
+      if (err) return err;
+      if (!consented) alert('尚未同意隱私說明，這筆紀錄不會被儲存。');
+      const goal = Number(state.goalHours || goalSelect.value || 24);
+      fastingHistory.unshift(makeFastEntry('fast_' + v.end + '_' + Math.random().toString(36).slice(2, 6), v.start, v.end, goal, v.note));
+      saveFastingHistory();
+      renderFastingHistory();
+      state.running = false;
+      state.startTime = null;
+      state.notified = {};
+      state.goalNotified = false;
+      setupOpen = false;
+      lastBadgeKey = '';
+      releaseWakeLock();
+      saveState();
+      updateDisplay();
+      showToast('已結束斷食，共 ' + fmtRemain((v.end - v.start) / 3600000));
+      setTimeout(() => refeedTip((v.end - v.start) / 3600000), 50);
+    },
+  });
 });
 
 function onGoalChanged() {
@@ -1169,9 +1294,23 @@ function renderBioList() {
     item.className = 'bio-item';
 
     const left = document.createElement('div');
-    const timeDiv = document.createElement('div');
-    timeDiv.className = 'bio-time';
+    const timeDiv = document.createElement('button');
+    timeDiv.type = 'button';
+    timeDiv.className = 'bio-time bio-time-btn';
     timeDiv.textContent = fmtDateShort(rec.time);
+    timeDiv.title = '修改記錄時間';
+    timeDiv.setAttribute('aria-label', '修改記錄時間，目前為 ' + fmtDateShort(rec.time));
+    timeDiv.addEventListener('click', () => openDialog({
+      title: '修改記錄時間',
+      fields: [{ key: 'time', label: '記錄時間', type: 'datetime', value: rec.time }],
+      onOk: (v) => {
+        const err = checkPastTime(v.time, '記錄時間');
+        if (err) return err;
+        rec.time = v.time;
+        saveBio(); renderBioList(); renderCharts();
+        showToast('已更新記錄時間');
+      },
+    }));
     left.appendChild(timeDiv);
 
     const valsDiv = document.createElement('div');
@@ -1214,8 +1353,17 @@ function renderBioList() {
   });
 }
 
+const bioTimeInput = document.getElementById('bioTimeInput');
+let bioTimeEdited = false;
+function resetBioTime() { bioTimeEdited = false; bioTimeInput.value = toLocalDatetimeInputValue(Date.now()); }
+bioTimeInput.addEventListener('input', () => { bioTimeEdited = true; });
+document.getElementById('bioTimeNowBtn').addEventListener('click', resetBioTime);
 bioAddBtn.addEventListener('click', () => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  // 沒改過時間就用按下的當下（精確到秒），改過就用選的時間
+  const recTime = bioTimeEdited ? parseLocalInput(bioTimeInput.value) : Date.now();
+  const timeErr = checkPastTime(recTime, '記錄時間');
+  if (timeErr) { alert(timeErr); return; }
   const weight = canonVal('weight', parseFloat(weightInput.value));
   const hr = parseFloat(hrInput.value);
   const glucose = canonVal('glucose', parseFloat(glucoseInput.value));
@@ -1238,7 +1386,7 @@ bioAddBtn.addEventListener('click', () => {
 
   bioRecords.push({
     id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-    time: Date.now(),
+    time: recTime,
     weight: isNaN(weight) ? null : weight,
     hr: isNaN(hr) ? null : hr,
     glucose: isNaN(glucose) ? null : glucose,
@@ -1257,7 +1405,8 @@ bioAddBtn.addEventListener('click', () => {
   diaInput.value = '';
   selectedSymptoms.clear();
   renderSymptomChips();
-  showToast('已新增記錄');
+  showToast(bioTimeEdited ? '已新增 ' + fmtDateShort(recTime) + ' 的記錄' : '已新增記錄');
+  resetBioTime();
 });
 
 /* ---------- 黑暗模式與快速預設 ---------- */
@@ -1618,6 +1767,37 @@ function fmtDurationHours(ms) {
   return h >= 24 ? fmtHD(h) : `${h.toFixed(1)} 小時`;
 }
 
+function openFastEditor(entry) {
+  const isNew = !entry;
+  const now = Date.now();
+  openDialog({
+    title: isNew ? '補登斷食' : '編輯斷食紀錄',
+    okText: isNew ? '新增' : '儲存',
+    fields: [
+      { key: 'start', label: '開始時間', type: 'datetime', value: isNew ? now - 16 * 3600000 : entry.startTime },
+      { key: 'end', label: '結束時間', type: 'datetime', value: isNew ? now : entry.endTime },
+      { key: 'goal', label: '目標時數', type: 'number', min: 1, max: 720, value: isNew ? 16 : entry.goalHours },
+      { key: 'note', label: '筆記（選填）', type: 'text', value: isNew ? '' : entry.note },
+    ],
+    onChange: fastPreview,
+    onOk: (v) => {
+      const err = validateFast(v, true);
+      if (err) return err;
+      if (state.running && state.startTime && v.end > state.startTime) return '和進行中的斷食時間重疊，請先結束目前的斷食或調整時間';
+      if (overlapsHistory(v.start, v.end, isNew ? null : entry.id) && !confirm('這段時間和其他斷食紀錄重疊，仍要儲存嗎？')) return '已取消，請調整時間';
+      if (!consented) alert('尚未同意隱私說明，這筆紀錄不會被儲存。');
+      const id = isNew ? 'fast_' + v.end + '_' + Math.random().toString(36).slice(2, 6) : entry.id;
+      const next = makeFastEntry(id, v.start, v.end, Math.round(v.goal), v.note);
+      if (isNew) fastingHistory.push(next);
+      else fastingHistory = fastingHistory.map(f => f.id === id ? next : f);
+      saveFastingHistory();
+      renderCharts();
+      showToast(isNew ? '已補登斷食紀錄' : '已更新斷食紀錄');
+    },
+  });
+}
+document.getElementById('addFastBtn').addEventListener('click', () => openFastEditor(null));
+
 function renderFastingHistory() {
   if (!historyList) return;
   historyList.innerHTML = '';
@@ -1664,13 +1844,8 @@ function renderFastingHistory() {
     const actions = document.createElement('div');
     actions.className = 'history-actions';
     const editBtn = document.createElement('button');
-    editBtn.textContent = '編輯筆記';
-    editBtn.addEventListener('click', () => {
-      const t = prompt('編輯筆記：', entry.note || '');
-      if (t === null) return;
-      entry.note = t.slice(0, 500);
-      saveFastingHistory(); renderFastingHistory();
-    });
+    editBtn.textContent = '編輯';
+    editBtn.addEventListener('click', () => openFastEditor(entry));
     const delBtn = document.createElement('button');
     delBtn.textContent = '刪除';
     delBtn.addEventListener('click', () => {
@@ -1758,7 +1933,7 @@ wipeDataBtn.addEventListener('click', () => {
 /* --------------- 鍵盤快捷鍵 --------------- */
 document.addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input, select, textarea, button, a')) return;
-  if (document.getElementById('consentOverlay') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.getElementById('consentOverlay') || document.getElementById('appDialog') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Digit1') tabBtns[0]?.click();
   if (e.code === 'Digit2') tabBtns[1]?.click();
   if (e.code === 'Digit3') tabBtns[2]?.click();
@@ -1784,6 +1959,7 @@ goalSelect.querySelectorAll('option').forEach(o => { o.textContent = fmtGoal(Num
 setGoalSelect(state.goalHours || 120);
 startInput.value = toLocalDatetimeInputValue(state.startTime || Date.now());
 updateOnlineStatus();
+resetBioTime();
 renderSymptomChips();
 renderBioList();
 renderCharts();

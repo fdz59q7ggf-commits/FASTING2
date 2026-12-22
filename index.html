@@ -305,6 +305,12 @@
   .chip { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); font-size: 13px; }
   .chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
   .bio-form .chips-field { grid-column: 1 / -1; }
+  .chip-wrap { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; }
+  .chip-wrap .chip { border: 0; padding-right: 6px; }
+  .chip-wrap .chip[aria-pressed="true"] { border-radius: 999px 0 0 999px; }
+  .chip-x { width: 30px; height: 34px; background: transparent; color: var(--text-faint); font-size: 16px; border-radius: 0 999px 999px 0; }
+  .chip-x:hover { color: var(--danger); }
+  .chip-add { border-style: dashed; color: var(--accent); }
   .stats-card.wide { grid-column: 1 / -1; }
   .disclaimer { font-size: 12px; color: var(--text-faint); line-height: 1.7; margin: 8px 0 0; flex-shrink: 0; }
 
@@ -629,11 +635,35 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 const num = (v) => (typeof v === 'number' && isFinite(v)) ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v)) ? Number(v) : null);
 const SYMPTOMS = [['dizzy', '頭暈'], ['palpitation', '心悸'], ['nausea', '噁心'], ['headache', '頭痛'], ['fatigue', '疲倦'], ['insomnia', '睡不好'], ['hunger', '飢餓感強'], ['tremor', '手抖']];
 const SYMPTOM_LABEL = Object.fromEntries(SYMPTOMS);
+// 自訂症狀以 'c:名稱' 存在紀錄裡
+const CUSTOM_PREFIX = 'c:';
+const symLabel = (k) => k.startsWith(CUSTOM_PREFIX) ? k.slice(CUSTOM_PREFIX.length) : (SYMPTOM_LABEL[k] || k);
+const isValidSym = (k) => typeof k === 'string' && (!!SYMPTOM_LABEL[k] || (k.startsWith(CUSTOM_PREFIX) && k.length > 2 && k.length <= 22));
+function addCustomSymptom() {
+  openDialog({
+    title: '自訂症狀',
+    okText: '加入',
+    fields: [{ key: 'name', label: '症狀名稱（最多 20 字）', type: 'text', placeholder: '例如：口乾、腳抽筋、怕冷' }],
+    onOk: (v) => {
+      const name = v.name.replace(/\s+/g, ' ').slice(0, 20);
+      if (!name) return '請輸入症狀名稱';
+      const builtin = SYMPTOMS.find(([, l]) => l === name);
+      const key = builtin ? builtin[0] : CUSTOM_PREFIX + name;
+      if (!builtin && !settings.customSymptoms.includes(name)) {
+        if (settings.customSymptoms.length >= 20) return '自訂症狀最多 20 個，請先移除不用的';
+        settings.customSymptoms.push(name);
+        saveSettings();
+      }
+      selectedSymptoms.add(key);
+      renderSymptomChips();
+    },
+  });
+}
 const selectedSymptoms = new Set();
 function renderSymptomChips() {
   const box = document.getElementById('symptomChips');
   box.innerHTML = '';
-  SYMPTOMS.forEach(([key, label]) => {
+  const makeChip = (key, label) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip'; b.textContent = label;
     b.setAttribute('aria-pressed', selectedSymptoms.has(key) ? 'true' : 'false');
@@ -641,8 +671,30 @@ function renderSymptomChips() {
       if (selectedSymptoms.has(key)) selectedSymptoms.delete(key); else selectedSymptoms.add(key);
       b.setAttribute('aria-pressed', selectedSymptoms.has(key) ? 'true' : 'false');
     });
-    box.appendChild(b);
+    return b;
+  };
+  SYMPTOMS.forEach(([key, label]) => box.appendChild(makeChip(key, label)));
+  settings.customSymptoms.forEach((name) => {
+    const key = CUSTOM_PREFIX + name;
+    const wrap = document.createElement('span'); wrap.className = 'chip-wrap';
+    wrap.appendChild(makeChip(key, name));
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'chip-x'; x.textContent = '×';
+    x.setAttribute('aria-label', '從清單移除「' + name + '」');
+    x.addEventListener('click', () => {
+      if (!confirm('從快速清單移除「' + name + '」？（已存的紀錄不受影響）')) return;
+      settings.customSymptoms = settings.customSymptoms.filter(n => n !== name);
+      selectedSymptoms.delete(key);
+      saveSettings();
+      renderSymptomChips();
+    });
+    wrap.appendChild(x);
+    box.appendChild(wrap);
   });
+  const add = document.createElement('button');
+  add.type = 'button'; add.className = 'chip chip-add'; add.textContent = '＋ 自訂';
+  add.addEventListener('click', addCustomSymptom);
+  box.appendChild(add);
 }
 function sanitizeBio(arr) {
   if (!Array.isArray(arr)) return [];
@@ -652,7 +704,7 @@ function sanitizeBio(arr) {
     if (time == null) return null;
     const out = { id: String(r.id || (time + '_' + Math.random().toString(36).slice(2, 7))), time,
       weight: num(r.weight), hr: num(r.hr), glucose: num(r.glucose), sys: num(r.sys), dia: num(r.dia),
-      symptoms: Array.isArray(r.symptoms) ? r.symptoms.filter(k => SYMPTOM_LABEL[k]) : [] };
+      symptoms: Array.isArray(r.symptoms) ? r.symptoms.filter(isValidSym) : [] };
     if (out.weight == null && out.hr == null && out.glucose == null && !(out.sys != null && out.dia != null) && !out.symptoms.length) return null;
     return out;
   }).filter(Boolean);
@@ -677,7 +729,7 @@ function exportCsv() {
   const f = (ms) => new Date(ms).toISOString();
   let csv = '\ufeff類型,開始/時間,結束,時數,目標時數,體重kg,心跳bpm,血糖mg/dL,收縮壓,舒張壓,筆記/症狀\n';
   fastingHistory.forEach(h => { csv += ['斷食', f(h.startTime), f(h.endTime), h.durationHours.toFixed(2), h.goalHours, '', '', '', '', '', h.note].map(q).join(',') + '\n'; });
-  bioRecords.forEach(r => { csv += ['數據', f(r.time), '', '', '', r.weight, r.hr, r.glucose, r.sys, r.dia, (r.symptoms || []).map(k => SYMPTOM_LABEL[k]).join('、')].map(q).join(',') + '\n'; });
+  bioRecords.forEach(r => { csv += ['數據', f(r.time), '', '', '', r.weight, r.hr, r.glucose, r.sys, r.dia, (r.symptoms || []).map(symLabel).join('、')].map(q).join(',') + '\n'; });
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a'); a.href = url; a.download = 'fasting-data-' + new Date().toISOString().slice(0, 10) + '.csv';
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -790,13 +842,14 @@ const chartGrid = document.getElementById('chartGrid');
 /* ---------------- 設定與單位 ---------------- */
 const SETTINGS_KEY = 'fastSettings_v1';
 const G_FACTOR = 18.0182, LB_FACTOR = 2.20462;
-let settings = { glucoseUnit: 'mgdl', weightUnit: 'kg', hydrateMin: 0 };
+let settings = { glucoseUnit: 'mgdl', weightUnit: 'kg', hydrateMin: 0, customSymptoms: [] };
 function loadSettings() {
   try {
     const o = JSON.parse(lsGet(SETTINGS_KEY) || '{}');
     if (o.glucoseUnit === 'mmol') settings.glucoseUnit = 'mmol';
     if (o.weightUnit === 'lb') settings.weightUnit = 'lb';
     if ([0, 60, 120, 180].includes(Number(o.hydrateMin))) settings.hydrateMin = Number(o.hydrateMin);
+    if (Array.isArray(o.customSymptoms)) settings.customSymptoms = [...new Set(o.customSymptoms.filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 20)))].slice(0, 20);
   } catch (e) {}
 }
 function saveSettings() { lsSet(SETTINGS_KEY, JSON.stringify(settings)); }
@@ -1164,7 +1217,10 @@ function openDialog({ title, fields, okText, onChange, onOk }) {
     note.textContent = onChange ? (onChange(values()) || '') : '';
   }
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter' && e.target.type === 'text' && !e.isComposing) ok.click();
+  };
   document.addEventListener('keydown', onKey);
   cancel.addEventListener('click', close);
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
@@ -1329,7 +1385,7 @@ function renderBioList() {
     if (valsDiv.childNodes.length) left.appendChild(valsDiv);
     if (rec.symptoms && rec.symptoms.length) {
       const sym = document.createElement('div'); sym.className = 'bio-sym';
-      sym.textContent = '症狀：' + rec.symptoms.map(k => SYMPTOM_LABEL[k]).join('、');
+      sym.textContent = '症狀：' + rec.symptoms.map(symLabel).join('、');
       left.appendChild(sym);
     }
     const warns = dangerWarnings(rec);
@@ -1735,7 +1791,7 @@ function renderStatsSummary() {
     card.className = 'stats-card wide';
     const l = document.createElement('div'); l.className = 'stats-label'; l.textContent = '症狀次數';
     const v = document.createElement('div'); v.className = 'stats-change';
-    v.textContent = top.map(([k, n]) => SYMPTOM_LABEL[k] + ' ' + n).join('　');
+    v.textContent = top.map(([k, n]) => symLabel(k) + ' ' + n).join('　');
     card.appendChild(l); card.appendChild(v);
     statsSummary.appendChild(card);
   }

@@ -251,6 +251,13 @@
   .bio-item .metric small { font-size: 12px; font-weight: 500; color: var(--text-faint); margin-right: 4px; }
   .bio-item .metric i { font-style: normal; font-size: 12px; font-weight: 500; color: var(--text-dim); margin-left: 2px; }
   .bio-item .bio-sym { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+  .bio-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .bio-item .bio-edit { background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; height: 36px; padding: 0 8px; border-radius: var(--r-ctl); }
+  .bio-item.editing { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .fast-tag { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 8px; border-radius: 999px; vertical-align: 2px; }
+  .bio-btns { grid-column: 1 / -1; display: flex; gap: 10px; }
+  .bio-btns .bio-add-btn { flex: 1; }
+  .bio-cancel-btn { flex: 0 0 34%; background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: var(--r-ctl); font-weight: 600; }
   .bio-item .bio-remove { background: transparent; color: var(--text-faint); font-size: 16px; width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
   .bio-item .bio-remove:hover { color: var(--danger); background: var(--danger-soft); }
   .bio-warn { color: var(--danger); font-size: 12px; font-weight: 600; margin-top: 2px; }
@@ -349,6 +356,7 @@
   .consent-actions button { height: 44px; padding: 0 18px; border-radius: var(--r-ctl); }
   .consent-accept { background: var(--accent); color: var(--accent-ink); }
   .consent-decline { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  .toast-action { background: transparent; color: var(--surface); font-weight: 700; text-decoration: underline; height: auto; padding: 0 0 0 12px; font-size: 14px; }
   .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 20px); transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 16px; border-radius: var(--r-ctl); font-size: 14px; z-index: 300; width: max-content; max-width: 86vw; text-align: center; line-height: 1.5; }
 
   @media (prefers-reduced-motion: reduce) {
@@ -453,8 +461,8 @@
   <!-- ===================== INPUT VIEW ===================== -->
   <div class="view" id="input-view">
     <h1 class="page-title">記錄數據</h1>
-    <section class="card">
-      <h2 class="section-title"><span class="pulse-dot"></span>體重、心跳、血糖、血壓</h2>
+    <section class="card" id="bioFormCard">
+      <h2 class="section-title"><span class="pulse-dot"></span><span id="bioFormTitle">體重、心跳、血糖、血壓</span></h2>
       <div class="bio-form">
         <div class="field">
           <label id="weightLabel" for="weightInput">體重 (kg)</label>
@@ -487,7 +495,10 @@
             <button type="button" class="link-btn" id="bioTimeNowBtn">現在</button>
           </div>
         </div>
-        <button class="bio-add-btn" id="bioAddBtn">新增記錄</button>
+        <div class="bio-btns">
+          <button type="button" class="bio-cancel-btn" id="bioCancelBtn" hidden>取消</button>
+          <button class="bio-add-btn" id="bioAddBtn">新增記錄</button>
+        </div>
       </div>
     </section>
     <section class="card">
@@ -740,7 +751,8 @@ function exportCurrentData() {
     version: 1,
     state: persistable(),
     bioRecords,
-    fastingHistory
+    fastingHistory,
+    settings
   };
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
@@ -769,6 +781,18 @@ function applyImportedData(data) {
     const inc = sanitizeHistory(data.fastingHistory);
     fastingHistory = replaceAll ? inc : mergeById(fastingHistory, inc);
   }
+  if (data.settings && typeof data.settings === 'object') {
+    const keepCustom = settings.customSymptoms;
+    if (replaceAll) applySettingsObj(data.settings);
+    const inc = Array.isArray(data.settings.customSymptoms) ? data.settings.customSymptoms : [];
+    settings.customSymptoms = [...new Set(keepCustom.concat(inc).filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 20)))].slice(0, 20);
+  }
+  // 紀錄裡出現的自訂症狀也放回快速清單
+  bioRecords.forEach(r => (r.symptoms || []).forEach(k => {
+    const n = k.startsWith(CUSTOM_PREFIX) ? symLabel(k) : null;
+    if (n && !settings.customSymptoms.includes(n) && settings.customSymptoms.length < 20) settings.customSymptoms.push(n);
+  }));
+  saveSettings(); applyUnits(); renderSymptomChips();
   if (replaceAll && data.state && typeof data.state === 'object') {
     const st = data.state;
     const g = num(st.goalHours);
@@ -844,13 +868,16 @@ const SETTINGS_KEY = 'fastSettings_v1';
 const G_FACTOR = 18.0182, LB_FACTOR = 2.20462;
 let settings = { glucoseUnit: 'mgdl', weightUnit: 'kg', hydrateMin: 0, customSymptoms: [] };
 function loadSettings() {
-  try {
-    const o = JSON.parse(lsGet(SETTINGS_KEY) || '{}');
-    if (o.glucoseUnit === 'mmol') settings.glucoseUnit = 'mmol';
-    if (o.weightUnit === 'lb') settings.weightUnit = 'lb';
+  try { applySettingsObj(JSON.parse(lsGet(SETTINGS_KEY) || '{}')); } catch (e) {}
+}
+function applySettingsObj(o) {
+  if (!o || typeof o !== 'object') return;
+  {
+    if (o.glucoseUnit === 'mmol' || o.glucoseUnit === 'mgdl') settings.glucoseUnit = o.glucoseUnit;
+    if (o.weightUnit === 'lb' || o.weightUnit === 'kg') settings.weightUnit = o.weightUnit;
     if ([0, 60, 120, 180].includes(Number(o.hydrateMin))) settings.hydrateMin = Number(o.hydrateMin);
     if (Array.isArray(o.customSymptoms)) settings.customSymptoms = [...new Set(o.customSymptoms.filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 20)))].slice(0, 20);
-  } catch (e) {}
+  }
 }
 function saveSettings() { lsSet(SETTINGS_KEY, JSON.stringify(settings)); }
 function dispVal(key, v) {
@@ -880,12 +907,19 @@ function applyUnits() {
   document.getElementById('weightUnitSel').value = settings.weightUnit;
   document.getElementById('hydrateSel').value = String(settings.hydrateMin);
 }
-function showToast(text) {
+function showToast(text, action) {
   document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div');
-  t.className = 'toast'; t.textContent = text;
+  t.className = 'toast'; t.setAttribute('role', 'status');
+  t.appendChild(document.createTextNode(text));
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-action'; b.textContent = action.label;
+    b.addEventListener('click', () => { t.remove(); action.onClick(); });
+    t.appendChild(b);
+  }
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 5000);
+  setTimeout(() => t.remove(), action ? 7000 : 5000);
 }
 
 /* ---------------- 工具 ---------------- */
@@ -1328,9 +1362,10 @@ goalSelect.addEventListener('change', () => {
 /* ---------------- 生理數據記錄 ---------------- */
 function dangerWarnings(r) {
   const w = [];
-  if (r.glucose && r.glucose < 54) w.push('血糖 < 54 mg/dL：嚴重低血糖');
-  else if (r.glucose && r.glucose < 70) w.push('血糖 < 70 mg/dL：偏低');
-  if (r.glucose && r.glucose > 250) w.push('血糖 > 250 mg/dL：偏高');
+  const g = (v) => (settings.glucoseUnit === 'mmol' ? (v / G_FACTOR).toFixed(1) : v) + ' ' + unitLabel('glucose');
+  if (r.glucose && r.glucose < 54) w.push('血糖 < ' + g(54) + '：嚴重低血糖');
+  else if (r.glucose && r.glucose < 70) w.push('血糖 < ' + g(70) + '：偏低');
+  if (r.glucose && r.glucose > 250) w.push('血糖 > ' + g(250) + '：偏高');
   if (r.hr && r.hr > 120) w.push('心跳 > 120 bpm：過快');
   if (r.hr && r.hr < 45) w.push('心跳 < 45 bpm：偏慢');
   if (r.sys && r.dia && (r.sys < 90 || r.dia < 60)) w.push('血壓偏低（< 90/60）');
@@ -1368,6 +1403,12 @@ function renderBioList() {
       },
     }));
     left.appendChild(timeDiv);
+    const fh = fastHoursAt(rec.time);
+    if (fh != null) {
+      const tag = document.createElement('span'); tag.className = 'fast-tag';
+      tag.textContent = '斷食第 ' + fmtHD(fh);
+      left.appendChild(tag);
+    }
 
     const valsDiv = document.createElement('div');
     valsDiv.className = 'bio-vals';
@@ -1399,15 +1440,69 @@ function renderBioList() {
     removeBtn.setAttribute('aria-label', '刪除這筆記錄');
     removeBtn.addEventListener('click', () => {
       bioRecords = bioRecords.filter((r) => r.id !== rec.id);
+      if (editingBioId === rec.id) cancelBioEdit();
       saveBio();
       renderBioList();
       renderCharts();
+      showToast('已刪除 ' + fmtDateShort(rec.time) + ' 的記錄', { label: '復原', onClick: () => {
+        if (!bioRecords.some(r => r.id === rec.id)) bioRecords.push(rec);
+        saveBio(); renderBioList(); renderCharts();
+      } });
     });
-    item.appendChild(removeBtn);
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'bio-edit';
+    editBtn.textContent = '編輯';
+    editBtn.setAttribute('aria-label', '編輯這筆記錄');
+    editBtn.addEventListener('click', () => startBioEdit(rec));
+    const acts = document.createElement('div'); acts.className = 'bio-acts';
+    acts.appendChild(editBtn); acts.appendChild(removeBtn);
+    item.appendChild(acts);
+    if (rec.id === editingBioId) item.classList.add('editing');
 
     bioList.appendChild(item);
   });
 }
+
+// 這個時間點正在斷食的話，回傳已斷食幾小時
+function fastHoursAt(t) {
+  if (state.running && state.startTime && t >= state.startTime) return (t - state.startTime) / 3600000;
+  const f = fastingHistory.find(x => t >= x.startTime && t <= x.endTime);
+  return f ? (t - f.startTime) / 3600000 : null;
+}
+
+/* ---------- 編輯既有記錄（借用上方表單） ---------- */
+let editingBioId = null;
+const bioCancelBtn = document.getElementById('bioCancelBtn');
+function startBioEdit(rec) {
+  editingBioId = rec.id;
+  const v = (k) => rec[k] == null ? '' : dispVal(k, rec[k]);
+  weightInput.value = v('weight'); hrInput.value = v('hr'); glucoseInput.value = v('glucose');
+  sysInput.value = v('sys'); diaInput.value = v('dia');
+  selectedSymptoms.clear(); (rec.symptoms || []).forEach(k => selectedSymptoms.add(k));
+  (rec.symptoms || []).forEach(k => {
+    if (k.startsWith(CUSTOM_PREFIX) && !settings.customSymptoms.includes(symLabel(k)) && settings.customSymptoms.length < 20) {
+      settings.customSymptoms.push(symLabel(k)); saveSettings();
+    }
+  });
+  renderSymptomChips();
+  bioTimeInput.value = toLocalDatetimeInputValue(rec.time); bioTimeEdited = true;
+  bioAddBtn.textContent = '儲存修改'; bioCancelBtn.hidden = false;
+  document.getElementById('bioFormTitle').textContent = '編輯 ' + fmtDateShort(rec.time) + ' 的記錄';
+  renderBioList();
+  document.getElementById('bioFormCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function clearBioForm() {
+  weightInput.value = ''; hrInput.value = ''; glucoseInput.value = ''; sysInput.value = ''; diaInput.value = '';
+  selectedSymptoms.clear(); renderSymptomChips();
+}
+function cancelBioEdit() {
+  editingBioId = null;
+  bioAddBtn.textContent = '新增記錄'; bioCancelBtn.hidden = true;
+  document.getElementById('bioFormTitle').textContent = '體重、心跳、血糖、血壓';
+  clearBioForm(); resetBioTime(); renderBioList();
+}
+bioCancelBtn.addEventListener('click', cancelBioEdit);
 
 const bioTimeInput = document.getElementById('bioTimeInput');
 let bioTimeEdited = false;
@@ -1440,8 +1535,10 @@ bioAddBtn.addEventListener('click', () => {
   if (warns.length) alert('⚠️ 健康提醒\n' + warns.join('\n') + '\n\n若同時感到不適，請停止斷食、補充飲食並盡快就醫。');
   if (!consented) alert('尚未同意隱私說明，這筆數據不會被儲存。');
 
+  const editing = editingBioId && bioRecords.find(r => r.id === editingBioId);
+  if (editing) bioRecords = bioRecords.filter(r => r !== editing);
   bioRecords.push({
-    id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    id: editing ? editing.id : Date.now() + '_' + Math.random().toString(36).slice(2, 7),
     time: recTime,
     weight: isNaN(weight) ? null : weight,
     hr: isNaN(hr) ? null : hr,
@@ -1451,16 +1548,15 @@ bioAddBtn.addEventListener('click', () => {
     symptoms: [...selectedSymptoms],
   });
   saveBio();
+  if (editing) {
+    cancelBioEdit();
+    renderCharts();
+    showToast('已更新 ' + fmtDateShort(recTime) + ' 的記錄');
+    return;
+  }
   renderBioList();
   renderCharts();
-
-  weightInput.value = '';
-  hrInput.value = '';
-  glucoseInput.value = '';
-  sysInput.value = '';
-  diaInput.value = '';
-  selectedSymptoms.clear();
-  renderSymptomChips();
+  clearBioForm();
   showToast(bioTimeEdited ? '已新增 ' + fmtDateShort(recTime) + ' 的記錄' : '已新增記錄');
   resetBioTime();
 });
